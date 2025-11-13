@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Aggregation Pipeline Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .status-running {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .status-completed {
+            background: #d1fae5;
+            color: #059669;
+        }
+
+        .status-error {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.15);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .card-title {
+            font-size: 1.5em;
+            color: #667eea;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .icon {
+            font-size: 1.5em;
+        }
+
+        .freshness-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .fresh {
+            background: #d1fae5;
+            color: #059669;
+        }
+
+        .stale {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .data-item {
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+
+        .data-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+
+        .data-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .positive {
+            color: #059669;
+        }
+
+        .negative {
+            color: #dc2626;
+        }
+
+        .lineage-section {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 10px;
+            border: 1px solid #e5e7eb;
+        }
+
+        .lineage-title {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        .lineage-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #e5e7eb;
+            font-size: 13px;
+        }
+
+        .lineage-item:last-child {
+            border-bottom: none;
+        }
+
+        .lineage-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .lineage-value {
+            color: #333;
+            font-family: monospace;
+        }
+
+        .transformation-steps {
+            margin-top: 10px;
+            padding-left: 20px;
+        }
+
+        .transformation-step {
+            padding: 5px 0;
+            color: #666;
+            font-size: 12px;
+            list-style: none;
+            position: relative;
+        }
+
+        .transformation-step::before {
+            content: "→";
+            position: absolute;
+            left: -15px;
+            color: #667eea;
+        }
+
+        .news-article {
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            border-left: 4px solid #667eea;
+        }
+
+        .news-title {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+
+        .news-meta {
+            display: flex;
+            gap: 15px;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .news-link {
+            color: #667eea;
+            text-decoration: none;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .news-link:hover {
+            text-decoration: underline;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .model-docs {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+        }
+
+        .docs-section {
+            margin-bottom: 30px;
+        }
+
+        .docs-title {
+            font-size: 1.8em;
+            color: #667eea;
+            margin-bottom: 20px;
+        }
+
+        .docs-subtitle {
+            font-size: 1.3em;
+            color: #764ba2;
+            margin: 20px 0 10px;
+        }
+
+        .pipeline-flow {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+        }
+
+        .flow-step {
+            flex: 1;
+            min-width: 150px;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: 600;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .flow-arrow {
+            font-size: 24px;
+            color: #667eea;
+        }
+
+        code {
+            background: #f3f4f6;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+
+        .cache-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            background: #e0e7ff;
+            color: #4f46e5;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 Data Aggregation Pipeline</h1>
+            <p class="subtitle">Real-time monitoring of weather, news, stocks, and cryptocurrency data with complete lineage tracking</p>
+        </header>
+
+        <div class="controls">
+            <div>
+                <button class="btn" id="runPipelineBtn" onclick="runPipeline()">
+                    ▶️ Run Pipeline Now
+                </button>
+                <button class="btn" id="refreshBtn" onclick="loadData()" style="margin-left: 10px;">
+                    🔄 Refresh Data
+                </button>
+            </div>
+            <div id="statusBadge"></div>
+        </div>
+
+        <div id="dashboard" class="dashboard">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Loading pipeline data...</p>
+            </div>
+        </div>
+
+        <div class="model-docs">
+            <h2 class="docs-title">📊 Data Model & Transformation Pipeline</h2>
+
+            <div class="docs-section">
+                <h3 class="docs-subtitle">Pipeline Flow</h3>
+                <div class="pipeline-flow">
+                    <div class="flow-step">1. Fetch<br/>API Calls</div>
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-step">2. Normalize<br/>Data Transform</div>
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-step">3. Enrich<br/>Add Metadata</div>
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-step">4. Cache<br/>Redis Storage</div>
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-step">5. Display<br/>Dashboard</div>
+                </div>
+            </div>
+
+            <div class="docs-section">
+                <h3 class="docs-subtitle">Data Sources</h3>
+                <div class="data-grid">
+                    <div class="data-item">
+                        <div class="data-label">Weather API</div>
+                        <div class="data-value" style="font-size: 14px;">Open-Meteo</div>
+                        <div style="font-size: 12px; color: #666; margin-top: 5px;">Updates: 30min</div>
+                    </div>
+                    <div class="data-item">
+                        <div class="data-label">News API</div>
+                        <div class="data-value" style="font-size: 14px;">Google News RSS</div>
+                        <div style="font-size: 12px; color: #666; margin-top: 5px;">Updates: 1hr</div>
+                    </div>
+                    <div class="data-item">
+                        <div class="data-label">Stock API</div>
+                        <div class="data-value" style="font-size: 14px;">Yahoo Finance</div>
+                        <div style="font-size: 12px; color: #666; margin-top: 5px;">Updates: 5min</div>
+                    </div>
+                    <div class="data-item">
+                        <div class="data-label">Crypto API</div>
+                        <div class="data-value" style="font-size: 14px;">CoinGecko</div>
+                        <div style="font-size: 12px; color: #666; margin-top: 5px;">Updates: 5min</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="docs-section">
+                <h3 class="docs-subtitle">Technology Stack</h3>
+                <p style="color: #666; line-height: 1.8;">
+                    <strong style="color: #667eea;">Backend:</strong> Flask REST API, Celery for async task processing<br/>
+                    <strong style="color: #667eea;">Message Broker:</strong> Redis for task queue and caching<br/>
+                    <strong style="color: #667eea;">Data Pipeline:</strong> Parallel API calls with transformation and enrichment<br/>
+                    <strong style="color: #667eea;">Frontend:</strong> Vanilla JavaScript with real-time updates<br/>
+                    <strong style="color: #667eea;">Lineage Tracking:</strong> Complete data provenance from source to display
+                </p>
+            </div>
+
+            <div class="docs-section">
+                <h3 class="docs-subtitle">Key Features</h3>
+                <ul style="color: #666; line-height: 2; padding-left: 20px;">
+                    <li><strong>Async Processing:</strong> All data fetching happens asynchronously using Celery workers</li>
+                    <li><strong>Redis Caching:</strong> Intelligent caching with TTL to reduce API calls and improve performance</li>
+                    <li><strong>Data Lineage:</strong> Track every transformation from API response to dashboard display</li>
+                    <li><strong>Freshness Tracking:</strong> Real-time indicators showing data age and staleness</li>
+                    <li><strong>Parallel Execution:</strong> All data sources fetched simultaneously for optimal performance</li>
+                    <li><strong>Error Handling:</strong> Graceful degradation when individual sources fail</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API base URL
+        const API_BASE = window.location.origin;
+
+        // Load data on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            // Auto-refresh every 60 seconds
+            setInterval(loadData, 60000);
+        });
+
+        async function runPipeline() {
+            const btn = document.getElementById('runPipelineBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ Running Pipeline...';
+
+            try {
+                const response = await fetch(`${API_BASE}/api/pipeline/run`, {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+
+                if (data.status === 'started') {
+                    // Poll for completion
+                    pollTaskStatus(data.task_id);
+                } else {
+                    alert('Error starting pipeline: ' + (data.error || 'Unknown error'));
+                    btn.disabled = false;
+                    btn.textContent = '▶️ Run Pipeline Now';
+                }
+            } catch (error) {
+                console.error('Error running pipeline:', error);
+                alert('Error running pipeline: ' + error.message);
+                btn.disabled = false;
+                btn.textContent = '▶️ Run Pipeline Now';
+            }
+        }
+
+        async function pollTaskStatus(taskId) {
+            const maxAttempts = 30;
+            let attempts = 0;
+
+            const poll = setInterval(async () => {
+                attempts++;
+
+                try {
+                    const response = await fetch(`${API_BASE}/api/pipeline/task/${taskId}`);
+                    const data = await response.json();
+
+                    if (data.status === 'SUCCESS') {
+                        clearInterval(poll);
+                        await loadData();
+                        const btn = document.getElementById('runPipelineBtn');
+                        btn.disabled = false;
+                        btn.textContent = '▶️ Run Pipeline Now';
+                    } else if (data.status === 'FAILURE' || attempts >= maxAttempts) {
+                        clearInterval(poll);
+                        alert('Pipeline execution failed or timed out');
+                        const btn = document.getElementById('runPipelineBtn');
+                        btn.disabled = false;
+                        btn.textContent = '▶️ Run Pipeline Now';
+                    }
+                } catch (error) {
+                    console.error('Error polling task status:', error);
+                }
+            }, 2000); // Poll every 2 seconds
+        }
+
+        async function loadData() {
+            try {
+                const response = await fetch(`${API_BASE}/api/pipeline/status`);
+                const data = await response.json();
+
+                if (data.status === 'no_data') {
+                    document.getElementById('dashboard').innerHTML = `
+                        <div class="card" style="grid-column: 1 / -1;">
+                            <div class="loading">
+                                <p style="font-size: 1.2em; margin-bottom: 20px;">No data available yet</p>
+                                <p>Click "Run Pipeline Now" to fetch data from all sources</p>
+                            </div>
+                        </div>
+                    `;
+                    updateStatusBadge(null);
+                    return;
+                }
+
+                updateStatusBadge(data.execution);
+                renderDashboard(data.data);
+            } catch (error) {
+                console.error('Error loading data:', error);
+                document.getElementById('dashboard').innerHTML = `
+                    <div class="card" style="grid-column: 1 / -1;">
+                        <div class="loading">
+                            <p style="color: #dc2626;">Error loading data: ${error.message}</p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function updateStatusBadge(execution) {
+            const badge = document.getElementById('statusBadge');
+
+            if (!execution) {
+                badge.innerHTML = '<span class="status-badge status-running">No Data</span>';
+                return;
+            }
+
+            const statusClass = execution.status === 'completed' ? 'status-completed' :
+                              execution.status === 'failed' ? 'status-error' : 'status-running';
+
+            const duration = execution.duration_seconds ?
+                `${execution.duration_seconds.toFixed(2)}s` : 'N/A';
+
+            badge.innerHTML = `
+                <span class="status-badge ${statusClass}">
+                    ${execution.status.toUpperCase()} (${duration})
+                </span>
+            `;
+        }
+
+        function renderDashboard(data) {
+            const dashboard = document.getElementById('dashboard');
+            let html = '';
+
+            // Weather Card
+            if (data.weather && !data.weather.error) {
+                html += renderWeatherCard(data.weather);
+            }
+
+            // News Card
+            if (data.news && !data.news.error) {
+                html += renderNewsCard(data.news);
+            }
+
+            // Stocks Card
+            if (data.stocks && !data.stocks.error) {
+                html += renderStocksCard(data.stocks);
+            }
+
+            // Crypto Card
+            if (data.crypto && !data.crypto.error) {
+                html += renderCryptoCard(data.crypto);
+            }
+
+            dashboard.innerHTML = html;
+        }
+
+        function renderWeatherCard(data) {
+            const freshness = calculateFreshness(data.freshness);
+            const cacheHit = data.lineage.cache_hit;
+
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <span class="icon">🌤️</span>
+                            Weather
+                        </div>
+                        <div>
+                            ${cacheHit ? '<span class="cache-indicator">💾 Cached</span>' : ''}
+                            <span class="freshness-indicator ${freshness.class}">
+                                ${freshness.icon} ${freshness.text}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="data-grid">
+                        <div class="data-item">
+                            <div class="data-label">Location</div>
+                            <div class="data-value" style="font-size: 16px;">${data.data.location}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Temperature</div>
+                            <div class="data-value">${data.data.temperature}${data.data.temperature_unit}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Conditions</div>
+                            <div class="data-value" style="font-size: 16px;">${data.data.weather_description}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Wind Speed</div>
+                            <div class="data-value">${data.data.windspeed} ${data.data.windspeed_unit}</div>
+                        </div>
+                    </div>
+
+                    ${renderLineage(data.lineage, data.freshness)}
+                </div>
+            `;
+        }
+
+        function renderNewsCard(data) {
+            const freshness = calculateFreshness(data.freshness);
+            const cacheHit = data.lineage.cache_hit;
+            const articles = data.data.articles.slice(0, 5);
+
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <span class="icon">📰</span>
+                            News
+                        </div>
+                        <div>
+                            ${cacheHit ? '<span class="cache-indicator">💾 Cached</span>' : ''}
+                            <span class="freshness-indicator ${freshness.class}">
+                                ${freshness.icon} ${freshness.text}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 20px;">
+                        ${articles.map(article => `
+                            <div class="news-article">
+                                <div class="news-title">${article.title}</div>
+                                <div class="news-meta">
+                                    <span>📌 ${article.source}</span>
+                                </div>
+                                <a href="${article.url}" target="_blank" class="news-link">Read more →</a>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    ${renderLineage(data.lineage, data.freshness)}
+                </div>
+            `;
+        }
+
+        function renderStocksCard(data) {
+            const freshness = calculateFreshness(data.freshness);
+            const cacheHit = data.lineage.cache_hit;
+            const changeClass = data.data.change >= 0 ? 'positive' : 'negative';
+            const changeIcon = data.data.change >= 0 ? '📈' : '📉';
+
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <span class="icon">📊</span>
+                            Stocks
+                        </div>
+                        <div>
+                            ${cacheHit ? '<span class="cache-indicator">💾 Cached</span>' : ''}
+                            <span class="freshness-indicator ${freshness.class}">
+                                ${freshness.icon} ${freshness.text}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="data-grid">
+                        <div class="data-item">
+                            <div class="data-label">Symbol</div>
+                            <div class="data-value" style="font-size: 18px;">${data.data.symbol}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Current Price</div>
+                            <div class="data-value">$${data.data.current_price}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Change</div>
+                            <div class="data-value ${changeClass}">
+                                ${changeIcon} ${data.data.change >= 0 ? '+' : ''}${data.data.change}
+                            </div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Change %</div>
+                            <div class="data-value ${changeClass}">
+                                ${data.data.change_percent >= 0 ? '+' : ''}${data.data.change_percent}%
+                            </div>
+                        </div>
+                    </div>
+
+                    ${renderLineage(data.lineage, data.freshness)}
+                </div>
+            `;
+        }
+
+        function renderCryptoCard(data) {
+            const freshness = calculateFreshness(data.freshness);
+            const cacheHit = data.lineage.cache_hit;
+            const changeClass = data.data.change_24h_percent >= 0 ? 'positive' : 'negative';
+            const changeIcon = data.data.change_24h_percent >= 0 ? '🚀' : '📉';
+
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <span class="icon">₿</span>
+                            Crypto
+                        </div>
+                        <div>
+                            ${cacheHit ? '<span class="cache-indicator">💾 Cached</span>' : ''}
+                            <span class="freshness-indicator ${freshness.class}">
+                                ${freshness.icon} ${freshness.text}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="data-grid">
+                        <div class="data-item">
+                            <div class="data-label">Coin</div>
+                            <div class="data-value" style="font-size: 18px;">${data.data.coin_id}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Price (USD)</div>
+                            <div class="data-value">$${data.data.current_price_usd.toLocaleString()}</div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">24h Change</div>
+                            <div class="data-value ${changeClass}">
+                                ${changeIcon} ${data.data.change_24h_percent >= 0 ? '+' : ''}${data.data.change_24h_percent}%
+                            </div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Market Cap</div>
+                            <div class="data-value" style="font-size: 14px;">
+                                $${(data.data.market_cap_usd / 1e9).toFixed(2)}B
+                            </div>
+                        </div>
+                    </div>
+
+                    ${renderLineage(data.lineage, data.freshness)}
+                </div>
+            `;
+        }
+
+        function renderLineage(lineage, freshness) {
+            return `
+                <div class="lineage-section">
+                    <div class="lineage-title">📋 Data Lineage & Freshness</div>
+                    <div class="lineage-item">
+                        <span class="lineage-label">Source:</span>
+                        <span class="lineage-value">${lineage.source}</span>
+                    </div>
+                    <div class="lineage-item">
+                        <span class="lineage-label">Fetched At:</span>
+                        <span class="lineage-value">${new Date(lineage.fetched_at).toLocaleString()}</span>
+                    </div>
+                    <div class="lineage-item">
+                        <span class="lineage-label">Data Age:</span>
+                        <span class="lineage-value">${Math.round(freshness.age_seconds)}s ago</span>
+                    </div>
+                    <div class="lineage-item">
+                        <span class="lineage-label">Transformation:</span>
+                        <span class="lineage-value">${lineage.transformation_type}</span>
+                    </div>
+                    <div class="lineage-item">
+                        <span class="lineage-label">API Endpoint:</span>
+                        <span class="lineage-value" style="font-size: 10px; word-break: break-all;">
+                            ${lineage.api_endpoint}
+                        </span>
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <div class="lineage-label" style="margin-bottom: 8px;">Transformation Steps:</div>
+                        <ul class="transformation-steps">
+                            ${lineage.transformation_steps.map(step =>
+                                `<li class="transformation-step">${step}</li>`
+                            ).join('')}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function calculateFreshness(freshness) {
+            const ageMinutes = freshness.age_seconds / 60;
+
+            if (ageMinutes < 10) {
+                return { class: 'fresh', icon: '🟢', text: 'Fresh' };
+            } else if (ageMinutes < 30) {
+                return { class: 'fresh', icon: '🟢', text: 'Recent' };
+            } else {
+                return { class: 'stale', icon: '🟡', text: 'Stale' };
+            }
+        }
+    </script>
+</body>
+</html>
