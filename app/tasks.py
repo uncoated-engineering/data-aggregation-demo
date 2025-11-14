@@ -8,7 +8,7 @@ from various sources using async processing with Redis.
 import os
 import json
 from datetime import datetime, timedelta
-from celery import Celery, group
+from celery import Celery, group, chord
 from celery.schedules import crontab
 import redis
 
@@ -282,19 +282,28 @@ def fetch_crypto_data(self, coin_id: str = "bitcoin"):
         }
 
 
-@celery.task(name='app.tasks.run_full_pipeline', bind=True)
-def run_full_pipeline(self):
+@celery.task(name='app.tasks.process_pipeline_results', bind=True)
+def process_pipeline_results(self, results, execution_id=None, started_at=None):
     """
-    Run the complete data aggregation pipeline.
+    Process the results from parallel data fetching tasks.
 
-    This task orchestrates fetching data from all sources in parallel
-    and stores execution metadata.
+    This is a callback task that runs after all fetch tasks complete.
+
+    Args:
+        results: List of results from fetch tasks
+        execution_id: Pipeline execution ID
+        started_at: Pipeline start time
 
     Returns:
         Pipeline execution summary
     """
-    execution_id = f"pipeline_{int(datetime.utcnow().timestamp())}"
-    started_at = datetime.utcnow()
+    if not execution_id:
+        execution_id = f"pipeline_{int(datetime.utcnow().timestamp())}"
+
+    if not started_at:
+        started_at = datetime.utcnow()
+    elif isinstance(started_at, str):
+        started_at = datetime.fromisoformat(started_at)
 
     # Create pipeline execution tracker
     execution = PipelineExecution(
@@ -304,18 +313,6 @@ def run_full_pipeline(self):
     )
 
     try:
-        # Execute all tasks in parallel using Celery's group
-        job = group([
-            fetch_weather_data.s("New York City", 40.7128, -74.0060),
-            fetch_news_data.s("technology", 10),
-            fetch_stock_data.s("AAPL"),
-            fetch_crypto_data.s("bitcoin"),
-        ])
-
-        # Execute and wait for results
-        result = job.apply_async()
-        results = result.get(timeout=60)  # Wait up to 60 seconds
-
         # Process results
         aggregated_data = {
             "weather": results[0] if len(results) > 0 else None,
@@ -364,6 +361,52 @@ def run_full_pipeline(self):
             "execution": execution.to_dict(),
             "error": str(e)
         }
+
+
+@celery.task(name='app.tasks.run_full_pipeline', bind=True)
+def run_full_pipeline(self):
+    """
+    Run the complete data aggregation pipeline.
+
+    This task orchestrates fetching data from all sources in parallel
+    using Celery's chord pattern to coordinate async tasks.
+
+    Returns:
+        Pipeline execution task ID
+    """
+    execution_id = f"pipeline_{int(datetime.utcnow().timestamp())}"
+    started_at = datetime.utcnow().isoformat()
+
+    # Create initial execution record
+    execution = PipelineExecution(
+        execution_id=execution_id,
+        started_at=datetime.fromisoformat(started_at),
+        status="running"
+    )
+
+    execution_key = f"pipeline_execution:{execution_id}"
+    cache_data(execution_key, execution.to_dict(), 86400)
+
+    # Execute all tasks in parallel using chord
+    # The chord will call process_pipeline_results when all tasks complete
+    callback = process_pipeline_results.s(
+        execution_id=execution_id,
+        started_at=started_at
+    )
+
+    job = chord([
+        fetch_weather_data.s("New York City", 40.7128, -74.0060),
+        fetch_news_data.s("technology", 10),
+        fetch_stock_data.s("AAPL"),
+        fetch_crypto_data.s("bitcoin"),
+    ])(callback)
+
+    return {
+        "execution_id": execution_id,
+        "status": "running",
+        "task_id": job.id,
+        "started_at": started_at
+    }
 
 
 @celery.task(name='app.tasks.get_pipeline_status')
